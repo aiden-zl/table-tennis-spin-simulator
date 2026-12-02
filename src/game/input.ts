@@ -169,7 +169,7 @@ interface ElementLike {
  * Focus policy:
  *  - 'ignore': text-entry controls (text/number inputs, textarea, select, contenteditable) keep
  *    all keystrokes.
- *  - 'game-no-activate': buttons and range/checkbox/radio inputs — game keys still work, but
+ *  - 'game-no-activate': buttons and range/checkbox/radio inputs, game keys still work, but
  *    Space/Enter are preventDefault-ed so they trigger 'next' instead of also clicking/toggling
  *    the focused control (no double-trigger).
  *  - 'game': anything else (body, canvas…).

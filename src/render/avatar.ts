@@ -1,440 +1,287 @@
 import * as THREE from 'three';
 import type { PaddlePose } from '../contracts';
-import { paddleGripPoint } from './paddles';
+import { PALETTE } from '../theme';
+import { paddleGripPoint, poseBasis, poseQuaternion } from './paddles';
 
-/** Default standing spot (body root, feet on the floor). */
-export const AVATAR_HOME_Z = -2.15;
-const Z_MIN = -2.35;
-const Z_MAX = -1.9;
-const X_LIMIT = 1.3;
-/** body x ≈ paddle x + this (right hand is on the world -x side of a +z-facing body) */
-const BODY_X_OFFSET = 0.3;
-/** body root stands this far behind (−z) the grip */
-const BODY_Z_STANDOFF = 0.43;
-/** max distance the reach correction may push the body beyond its smoothed spot */
-const MAX_REACH_SHIFT = 0.3;
-const THIGH = 0.42;
-const SHIN = 0.42;
-const ANKLE_Y = 0.1;
-const MAX_CROUCH = 0.36;
+/**
+ * Opponent: a floating forearm and fist holding the opponent paddle (no body, no upper arm).
+ *
+ * Only the forearm (wrist to a rounded elbow cap) and the fist are drawn. Its direction comes
+ * from an internal arm that is never rendered, all in group-local space:
+ * - shoulder: an anchor behind the opponent's end line whose x drifts after the paddle with a
+ *   critically damped smooth-damp (exact exponential form, frame-rate independent); when the
+ *   wrist is out of reach (or too close) it slides by the leftover of a C1 soft clamp.
+ * - wrist: rigidly attached to the paddle, behind the handle.
+ * - elbow: analytic two-bone IK with a constant world pole (out to the opponent's right and back).
+ * The drawn forearm runs from the wrist toward that IK elbow, so it points the way a real
+ * forearm would and turns continuously; the hand stays exactly on the handle.
+ */
 
-const UPPER_ARM = 0.31;
-const FOREARM = 0.33; // elbow -> centre of the grip (includes the hand)
+/** Depth of the shoulder anchor (behind the end line at z = -1.37). Kept for API compatibility. */
+export const AVATAR_HOME_Z = -1.8;
+/** Height of the shoulder anchor (m). */
+const SHOULDER_Y = 1.38;
+/** The right shoulder sits this far to the paddle's +x (the player's left of the hand). */
+const SHOULDER_X_OFFSET = 0.05;
+const SHOULDER_X_LIMIT = 1.05;
+/** Angular frequency of the critically damped sideways drift (rad/s). */
+const DRIFT_OMEGA = 3.0;
+
+const UPPER_ARM = 0.39;
+const FOREARM = 0.37; // elbow to wrist (internal IK only; the drawn forearm is shorter)
 const REACH = UPPER_ARM + FOREARM;
+/** soft reach: identity up to the knee, then approaches the asymptote exponentially (C1) */
+const REACH_KNEE = REACH * 0.88;
+const REACH_MAX = REACH * 0.99;
+/** soft fold: identity above the knee, then approaches the minimum exponentially (C1) */
+const FOLD_KNEE = REACH * 0.55;
+const FOLD_MIN = REACH * 0.44;
+/** Vertical weight of the reach slide direction (1 = straight along the arm line). */
+const SLIDE_VERTICAL = 0.35;
 
-const SHOULDER_Y = 0.52; // above the hip pivot
-const SHOULDER_HALF = 0.2;
-const HIP_Y = ANKLE_Y + THIGH + SHIN - 0.01; // standing hip height (legs almost straight)
+/**
+ * Wrist, rigid in the paddle frame: behind the handle (along -normal, the opponent's side of the
+ * blade) and a little toward the butt, so the forearm meets the fist from behind the paddle the
+ * way a shakehand grip does, instead of running up through the blade.
+ */
+const WRIST_BEHIND_GRIP = 0.08;
+const WRIST_BELOW_GRIP = 0.03;
+/** Fist centre, rigid in the paddle frame: wrapped round the handle, slightly behind it. */
+const HAND_BEHIND_GRIP = 0.016;
+const HAND_BELOW_GRIP = 0.012;
 
-const PALETTE = {
-  skin: 0xf2c29b,
-  skinShade: 0xe0a98a,
-  hair: 0x3b2a20,
-  jersey: 0x1e88e5,
-  jerseyAccent: 0xffd23f,
-  shorts: 0x243b6b,
-  sock: 0xffffff,
-  shoe: 0xfafafa,
-  shoeAccent: 0xff5a5f,
-  sole: 0x3d4250,
-  eye: 0x2a2230,
-  cheek: 0xff9e9e,
-  band: 0xff5a5f,
-};
+/** Drawn forearm: from the wrist toward the (internal) IK elbow, ending in a rounded cap. */
+const DRAWN_FOREARM = 0.26;
+/** Easing time constant of the drawn forearm direction (s). */
+const FORE_EASE_TIME = 0.035;
+/** Cap on how fast the drawn forearm may turn (rad/s): 1200 deg/s = 20 deg per 60 fps frame. */
+const FORE_MAX_TURN_RATE = (1200 * Math.PI) / 180;
+const WRIST_RADIUS = 0.034;
+const ELBOW_RADIUS = 0.04;
+
+/**
+ * Tapered capsule along +Y: hemisphere of WRIST_RADIUS centred at y = 0, straight flank, and a
+ * hemisphere of ELBOW_RADIUS centred at y = length (the rounded elbow cap).
+ */
+function forearmGeometry(length: number): THREE.LatheGeometry {
+  const pts: THREE.Vector2[] = [];
+  const n = 10;
+  for (let i = 0; i <= n; i++) {
+    const a = -Math.PI / 2 + (i / n) * (Math.PI / 2); // wrist cap, bottom pole to equator
+    pts.push(new THREE.Vector2(WRIST_RADIUS * Math.cos(a), WRIST_RADIUS * Math.sin(a)));
+  }
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * (Math.PI / 2); // elbow cap, equator to top pole
+    pts.push(new THREE.Vector2(ELBOW_RADIUS * Math.cos(a), length + ELBOW_RADIUS * Math.sin(a)));
+  }
+  pts[0].x = 0;
+  pts[pts.length - 1].x = 0;
+  return new THREE.LatheGeometry(pts, 24);
+}
+
+/**
+ * Elbow pole: out to the opponent's right (world -x) and back. Projected onto the plane normal
+ * to a forward and downward arm this gives an elbow that hangs down, out and back. It was chosen
+ * as the direction farthest from every shoulder to wrist line the swings produce (the arm sweeps
+ * through "down and out" itself, so a pole there would flip the elbow): the perpendicular part
+ * stays above about 0.35 for every sampled frame.
+ */
+const POLE = new THREE.Vector3(-0.5, -0.1, -0.86).normalize();
+/** Secondary pole, blended in continuously only if the arm ever points almost along POLE. */
+const POLE_ALT = new THREE.Vector3(0, -1, 0);
+const POLE_BLEND_BELOW = 0.25;
+/** Weight of the paddle's -normal in the elbow pole (0: off; tested, it destabilised the pole). */
+const POLE_AWAY = 0;
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
-/**
- * Stylised (original design) opponent character standing at the far end (z ~ -2.15), holding
- * the opponent paddle. The paddle itself is driven by the pose; the body and arm follow it.
- *
- * `group` should stay at the scene origin (identity) — but the IK works in group-local space,
- * so moving the group as a whole is also safe.
- */
+function softMax(d: number): number {
+  if (d <= REACH_KNEE) return d;
+  const s = REACH_MAX - REACH_KNEE;
+  return REACH_KNEE + s * (1 - Math.exp(-(d - REACH_KNEE) / s));
+}
+
+function softMin(d: number): number {
+  if (d >= FOLD_KNEE) return d;
+  const s = FOLD_KNEE - FOLD_MIN;
+  return FOLD_KNEE - s * (1 - Math.exp(-(FOLD_KNEE - d) / s));
+}
+
 export class OpponentAvatar {
   readonly group = new THREE.Group();
   private readonly scene: THREE.Scene;
-  private readonly body = new THREE.Group(); // feet on floor, slides in x/z
-  private readonly torso = new THREE.Group(); // pivot at hips, twists + leans
-  private readonly head = new THREE.Group();
-  private readonly rShoulder = new THREE.Object3D();
-  private readonly lShoulder = new THREE.Object3D();
-  private readonly arms = new THREE.Group(); // arm meshes, posed in group-local space
-  private readonly rUpper: THREE.Mesh;
-  private readonly rFore: THREE.Mesh;
-  private readonly rHand: THREE.Mesh;
-  private readonly rElbow: THREE.Mesh;
-  private readonly lUpper: THREE.Mesh;
-  private readonly lFore: THREE.Mesh;
-  private readonly lHand: THREE.Mesh;
-  private readonly lElbow: THREE.Mesh;
-  private readonly legs: { side: number; thigh: THREE.Mesh; knee: THREE.Mesh; shin: THREE.Mesh; ankle: THREE.Mesh; sock: THREE.Mesh }[] = [];
-  private crouch = 0.1;
+  private readonly fore: THREE.Mesh;
+  private readonly hand: THREE.Mesh;
   private readonly geometries: THREE.BufferGeometry[] = [];
-  private readonly materials: THREE.Material[] = [];
+  private readonly material: THREE.MeshStandardMaterial;
 
-  private bodyX = 0.35;
-  private bodyZ = AVATAR_HOME_Z;
-  private twist = 0;
-  private lean = 0.12;
-  private time = 0;
+  // shoulder drift state (critically damped)
+  private anchorX = 0;
+  private anchorVX = 0;
   private initialised = false;
+
+  /** joint positions of the last solved frame (group-local), read-only for debugging */
+  readonly shoulder = new THREE.Vector3();
+  readonly elbow = new THREE.Vector3();
+  readonly wrist = new THREE.Vector3();
+  /** how far the shoulder cap slid off its anchor this frame to keep the hand on the handle (m) */
+  lastSlide = 0;
+  /** length of the pole's component perpendicular to the arm, before normalising */
+  lastPolePerp = 1;
 
   // scratch
   private readonly grip = new THREE.Vector3();
-  private readonly sW = new THREE.Vector3();
-  private readonly eW = new THREE.Vector3();
-  private readonly hW = new THREE.Vector3();
-  private readonly tmp = new THREE.Vector3();
-  private readonly tmp2 = new THREE.Vector3();
+  private readonly bx = new THREE.Vector3();
+  private readonly by = new THREE.Vector3();
+  private readonly bz = new THREE.Vector3();
+  private readonly anchor = new THREE.Vector3();
+  private readonly dir = new THREE.Vector3(0, -0.8, 0.6).normalize();
+  private readonly perp = new THREE.Vector3();
+  private readonly alt = new THREE.Vector3();
   private readonly pole = new THREE.Vector3();
-  private readonly legHip = new THREE.Vector3();
-  private readonly legAnkle = new THREE.Vector3();
-  private readonly legSock = new THREE.Vector3();
-  /** debug: how far the reach correction pushed the body this frame (m) */
-  lastReachShift = 0;
-  private readonly ikDir = new THREE.Vector3();
-  private readonly ikPerp = new THREE.Vector3();
+  private readonly tmp = new THREE.Vector3();
+  private readonly q = new THREE.Quaternion();
+  private readonly qGroup = new THREE.Quaternion();
+  private readonly qTarget = new THREE.Quaternion();
+  private foreInit = false;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.group.name = 'opponent-avatar';
-    const m = (color: number, rough = 0.6) => {
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
-      this.materials.push(mat);
-      return mat;
-    };
-    const g = <T extends THREE.BufferGeometry>(geo: T): T => {
+    this.material = new THREE.MeshStandardMaterial({ color: PALETTE.stone, roughness: 0.85, metalness: 0 });
+
+    const mesh = (geo: THREE.BufferGeometry, name: string) => {
       this.geometries.push(geo);
-      return geo;
+      const m = new THREE.Mesh(geo, this.material);
+      m.name = name;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.group.add(m);
+      return m;
     };
-    const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
-      const me = new THREE.Mesh(geo, mat);
-      me.position.set(x, y, z);
-      me.castShadow = true;
-      me.receiveShadow = true;
-      parent.add(me);
-      return me;
-    };
-
-    const skin = m(PALETTE.skin, 0.65);
-    const jersey = m(PALETTE.jersey, 0.55);
-    const accent = m(PALETTE.jerseyAccent, 0.5);
-    const shorts = m(PALETTE.shorts, 0.6);
-    const sock = m(PALETTE.sock, 0.7);
-    const shoe = m(PALETTE.shoe, 0.45);
-    const shoeAccent = m(PALETTE.shoeAccent, 0.45);
-    const sole = m(PALETTE.sole, 0.8);
-    const hair = m(PALETTE.hair, 0.7);
-    const eye = m(PALETTE.eye, 0.3);
-    const white = m(0xffffff, 0.3);
-    const cheek = m(PALETTE.cheek, 0.8);
-    const band = m(PALETTE.band, 0.5);
-
-    this.group.add(this.body);
-    this.group.add(this.arms);
-
-    // ── Legs & shoes (fixed to body root)
-    // unit-height segments (+Y end = distal joint), stretched per frame by the leg IK
-    const thighGeo = g(new THREE.CylinderGeometry(0.06, 0.072, 1, 14));
-    const shinGeo = g(new THREE.CylinderGeometry(0.045, 0.058, 1, 14));
-    const kneeGeo = g(new THREE.SphereGeometry(0.06, 12, 10));
-    const ankleGeo = g(new THREE.SphereGeometry(0.047, 12, 10));
-    const sockGeo = g(new THREE.CylinderGeometry(0.056, 0.052, 1, 16));
-    const shoeGeo = g(new THREE.SphereGeometry(1, 20, 14));
-    const soleGeo = g(new THREE.CylinderGeometry(1, 1, 1, 20));
-    const stripeGeo = g(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI));
-    for (const side of [-1, 1]) {
-      const lx = side * 0.11;
-      this.legs.push({
-        side,
-        thigh: mesh(thighGeo, skin, this.body),
-        knee: mesh(kneeGeo, skin, this.body),
-        shin: mesh(shinGeo, skin, this.body),
-        ankle: mesh(ankleGeo, sock, this.body, lx, ANKLE_Y, 0),
-        sock: mesh(sockGeo, sock, this.body),
-      });
-      const s = mesh(shoeGeo, shoe, this.body, lx, 0.055, 0.035);
-      s.scale.set(0.065, 0.05, 0.13);
-      const so = mesh(soleGeo, sole, this.body, lx, 0.012, 0.035);
-      so.scale.set(0.066, 0.024, 0.13);
-      const st = mesh(stripeGeo, shoeAccent, this.body, lx + side * 0.06, 0.06, 0.04);
-      st.rotation.y = Math.PI / 2;
-      st.scale.set(1, 0.7, 1);
-    }
-
-    // ── Torso (pivot at hips)
-    this.torso.position.set(0, HIP_Y, 0);
-    this.torso.rotation.order = 'YXZ';
-    this.body.add(this.torso);
-
-    const shortsGeo = g(new THREE.CylinderGeometry(0.175, 0.195, 0.24, 24));
-    const s = mesh(shortsGeo, shorts, this.torso, 0, -0.02, 0);
-    s.scale.set(1, 1, 0.72);
-    const shortStripeGeo = g(new THREE.BoxGeometry(0.012, 0.22, 0.03));
-    mesh(shortStripeGeo, accent, this.torso, -0.193, -0.02, 0);
-    mesh(shortStripeGeo, accent, this.torso, 0.193, -0.02, 0);
-
-    const chestGeo = g(new THREE.CapsuleGeometry(0.17, 0.26, 8, 20));
-    const chest = mesh(chestGeo, jersey, this.torso, 0, 0.3, 0);
-    chest.scale.set(1.15, 1, 0.72);
-    // accent chest band + hem band around the jersey
-    const chestBandGeo = g(new THREE.CylinderGeometry(0.172, 0.172, 0.05, 28, 1, true));
-    const cb = mesh(chestBandGeo, accent, this.torso, 0, 0.36, 0);
-    cb.scale.set(1.165, 1, 0.74);
-    const hemGeo = g(new THREE.CylinderGeometry(0.172, 0.172, 0.025, 28, 1, true));
-    const hem = mesh(hemGeo, accent, this.torso, 0, 0.17, 0);
-    hem.scale.set(1.165, 1, 0.74);
-    // collar
-    const collarGeo = g(new THREE.TorusGeometry(0.065, 0.016, 8, 20));
-    const collar = mesh(collarGeo, accent, this.torso, 0, 0.555, 0);
-    collar.rotation.x = Math.PI / 2;
-    // sleeves (shoulder caps)
-    const sleeveGeo = g(new THREE.SphereGeometry(0.075, 16, 12));
-    mesh(sleeveGeo, jersey, this.torso, -SHOULDER_HALF, SHOULDER_Y, 0);
-    mesh(sleeveGeo, jersey, this.torso, SHOULDER_HALF, SHOULDER_Y, 0);
-    this.rShoulder.position.set(-SHOULDER_HALF, SHOULDER_Y, 0); // right shoulder: world -x
-    this.lShoulder.position.set(SHOULDER_HALF, SHOULDER_Y, 0);
-    this.torso.add(this.rShoulder, this.lShoulder);
-
-    // neck + head
-    const neckGeo = g(new THREE.CylinderGeometry(0.05, 0.055, 0.08, 14));
-    mesh(neckGeo, skin, this.torso, 0, 0.6, 0);
-    this.head.position.set(0, 0.74, 0.01);
-    this.torso.add(this.head);
-    const R = 0.125;
-    const headGeo = g(new THREE.SphereGeometry(R, 28, 20));
-    const hd = mesh(headGeo, skin, this.head);
-    hd.scale.set(1, 1.04, 0.97);
-    const hairGeo = g(new THREE.SphereGeometry(R * 1.06, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.42));
-    const hr = mesh(hairGeo, hair, this.head, 0, 0.012, -0.006);
-    hr.rotation.x = -0.25; // swept back a little, forehead shows
-    const backHairGeo = g(new THREE.SphereGeometry(R * 1.04, 24, 14, 0, Math.PI, 0, Math.PI * 0.7));
-    const bh = mesh(backHairGeo, hair, this.head, 0, 0.005, -0.01);
-    bh.rotation.y = Math.PI; // half-sphere covering the back (-z)
-    // swoopy fringe tuft
-    const tuftGeo = g(new THREE.SphereGeometry(0.05, 14, 10));
-    const tuft = mesh(tuftGeo, hair, this.head, -0.04, 0.1, 0.075);
-    tuft.scale.set(1.3, 0.55, 0.8);
-    tuft.rotation.z = 0.4;
-    // sweatband
-    const bandGeo = g(new THREE.TorusGeometry(0.113, 0.013, 8, 32));
-    const hb = mesh(bandGeo, band, this.head, 0, 0.065, 0);
-    hb.rotation.x = Math.PI / 2 - 0.15; // front sits a little higher than the back
-    // ears
-    const earGeo = g(new THREE.SphereGeometry(0.026, 12, 10));
-    mesh(earGeo, skin, this.head, -R * 0.98, -0.005, 0).scale.set(0.6, 1, 0.8);
-    mesh(earGeo, skin, this.head, R * 0.98, -0.005, 0).scale.set(0.6, 1, 0.8);
-    // face (+z = toward the player)
-    const eyeGeo = g(new THREE.SphereGeometry(0.016, 12, 10));
-    const glintGeo = g(new THREE.SphereGeometry(0.0055, 8, 6));
-    for (const side of [-1, 1]) {
-      const ex = side * 0.042;
-      const e = mesh(eyeGeo, eye, this.head, ex, 0.012, R * 0.94);
-      e.scale.set(0.85, 1.25, 0.6);
-      e.castShadow = false;
-      const gl = mesh(glintGeo, white, this.head, ex + 0.005, 0.02, R * 0.955 + 0.008);
-      gl.castShadow = false;
-      const c = mesh(eyeGeo, cheek, this.head, side * 0.07, -0.03, 0.094);
-      c.scale.set(1.3, 0.8, 0.5);
-      c.castShadow = false;
-      // eyebrows
-      const brow = mesh(g(new THREE.CapsuleGeometry(0.005, 0.022, 3, 6)), hair, this.head, ex, 0.048, 0.106);
-      brow.rotation.z = Math.PI / 2 + side * 0.15;
-      brow.castShadow = false;
-    }
-    const smileGeo = g(new THREE.TorusGeometry(0.028, 0.0055, 6, 16, Math.PI));
-    const smile = mesh(smileGeo, eye, this.head, 0, -0.035, 0.116);
-    smile.rotation.z = Math.PI; // lower half-arc -> smile
-    smile.rotation.x = 0.4; // follow the curve of the chin
-    smile.castShadow = false;
-    const noseGeo = g(new THREE.SphereGeometry(0.014, 10, 8));
-    const nose = mesh(noseGeo, m(PALETTE.skinShade, 0.6), this.head, 0, -0.008, R * 0.99);
-    nose.castShadow = false;
-
-    // ── Arms
-    // unit-height tapered cylinders along +Y (+Y end = distal joint), stretched per frame
-    const upperGeo = g(new THREE.CylinderGeometry(0.041, 0.047, 1, 14));
-    const foreGeo = g(new THREE.CylinderGeometry(0.033, 0.04, 1, 14));
-    const jointGeo = g(new THREE.SphereGeometry(0.043, 12, 10));
-    const handGeo = g(new THREE.SphereGeometry(0.045, 16, 12));
-    const wristGeo = g(new THREE.TorusGeometry(0.04, 0.012, 6, 16));
-    this.rUpper = mesh(upperGeo, skin, this.arms);
-    this.rElbow = mesh(jointGeo, skin, this.arms);
-    this.rFore = mesh(foreGeo, skin, this.arms);
-    this.rHand = mesh(handGeo, skin, this.arms);
-    this.rHand.scale.set(1, 1.15, 0.9);
-    const wb = mesh(wristGeo, band, this.rHand, 0, -0.035, 0); // wristband just above the hand
-    wb.rotation.x = Math.PI / 2;
-    this.lUpper = mesh(upperGeo, skin, this.arms);
-    this.lElbow = mesh(jointGeo, skin, this.arms);
-    this.lFore = mesh(foreGeo, skin, this.arms);
-    this.lHand = mesh(handGeo, skin, this.arms);
+    // capsules built at their true bone length: cap centres sit exactly on the joints, so the
+    // shoulder end is a rounded cap and the two caps overlap into a smooth elbow
+    // only the forearm is drawn (origin at the wrist, +Y toward the elbow end); the upper arm
+    // and shoulder exist only inside the IK, to keep the forearm direction natural
+    this.fore = mesh(forearmGeometry(DRAWN_FOREARM), 'arm-fore');
+    // fist around the handle: unit sphere scaled in the paddle frame (x across, y along, z thick)
+    this.hand = mesh(new THREE.SphereGeometry(1, 20, 14), 'arm-hand');
+    this.hand.scale.set(0.031, 0.046, 0.03);
 
     scene.add(this.group);
   }
 
-  /** pose = opponent paddle pose this frame; dtReal for idle animation */
+  /** pose = opponent paddle pose this frame; dtReal drives the shoulder drift */
   update(pose: PaddlePose, dtReal: number): void {
-    const dt = Math.min(Math.max(dtReal, 0), 0.1);
-    this.time += dt;
     const grip = paddleGripPoint(pose, this.grip);
     if (![grip.x, grip.y, grip.z].every(Number.isFinite)) return;
-    // target in group-local space (group is normally identity)
-    this.group.updateMatrixWorld(true);
-    const target = this.group.worldToLocal(this.tmp2.copy(grip));
+    poseBasis(pose, this.bx, this.by, this.bz);
+    if (![this.by.x, this.by.y, this.by.z].every(Number.isFinite)) return;
 
-    // ── Body placement (smoothed)
-    const wantX = THREE.MathUtils.clamp(target.x + BODY_X_OFFSET, -X_LIMIT, X_LIMIT);
-    const wantZ = THREE.MathUtils.clamp(target.z - BODY_Z_STANDOFF, Z_MIN, Z_MAX);
+    // work in group-local space (identity in practice)
+    this.group.updateMatrixWorld(true);
+    this.group.worldToLocal(grip);
+    this.group.getWorldQuaternion(this.qGroup).invert();
+    this.by.applyQuaternion(this.qGroup);
+    this.bz.applyQuaternion(this.qGroup);
+
+    // wrist rigidly on the paddle
+    const wrist = this.wrist.copy(grip).addScaledVector(this.by, -WRIST_BELOW_GRIP).addScaledVector(this.bz, -WRIST_BEHIND_GRIP);
+
+    const dtStep = Math.min(Number.isFinite(dtReal) ? Math.max(dtReal, 0) : 0, 0.5);
+    // ── shoulder anchor: sideways critically damped drift toward the paddle
+    const targetX = THREE.MathUtils.clamp(grip.x + SHOULDER_X_OFFSET, -SHOULDER_X_LIMIT, SHOULDER_X_LIMIT);
     if (!this.initialised) {
-      this.bodyX = wantX;
-      this.bodyZ = wantZ;
+      this.anchorX = targetX;
+      this.anchorVX = 0;
       this.initialised = true;
     } else {
-      const k = 1 - Math.exp(-dt * 7);
-      this.bodyX += (wantX - this.bodyX) * k;
-      this.bodyZ += (wantZ - this.bodyZ) * (1 - Math.exp(-dt * 4));
+      const dt = dtStep;
+      if (dt > 0) {
+        // exact solution of x'' = -w^2 (x - target) - 2 w x' over dt (target held constant)
+        const w = DRIFT_OMEGA;
+        const e = this.anchorX - targetX;
+        const c = this.anchorVX + w * e;
+        const ex = Math.exp(-w * dt);
+        this.anchorX = targetX + (e + c * dt) * ex;
+        this.anchorVX = (this.anchorVX - w * c * dt) * ex;
+      }
     }
+    const anchor = this.anchor.set(this.anchorX, SHOULDER_Y, AVATAR_HOME_Z);
 
-    // ── Torso twist / lean follow the swing
-    // twist>0 brings the right shoulder (-x) forward (+z): forward swing / follow-through
-    const fwd = target.z - (this.bodyZ + BODY_Z_STANDOFF);
-    const wantTwist = THREE.MathUtils.clamp(fwd * 1.4 + (this.bodyX - BODY_X_OFFSET - target.x) * -0.4, -0.55, 0.55);
-    // low grips: bend forward and sink into the knees so the hand still reaches the handle
-    const wantLean = THREE.MathUtils.clamp(0.2 + (1.15 - target.y) * 0.7 + fwd * 0.3, 0.05, 0.75);
-    const wantCrouch = THREE.MathUtils.clamp(0.05 + (1.0 - target.y) * 0.6, 0, MAX_CROUCH);
-    const kt = 1 - Math.exp(-dt * 12);
-    this.twist += (wantTwist - this.twist) * kt;
-    this.lean += (wantLean - this.lean) * kt;
-    this.crouch += (wantCrouch - this.crouch) * kt;
-
-    const breath = Math.sin(this.time * 2.1);
-    this.body.position.set(this.bodyX, 0, this.bodyZ);
-    this.torso.position.y = HIP_Y - this.crouch + 0.004 * breath;
-    this.torso.rotation.set(this.lean, this.twist, 0);
-    this.torso.scale.set(1, 1 + 0.008 * breath, 1 + 0.01 * breath);
-    this.head.rotation.set(-this.lean * 0.6 + 0.02 * breath, -this.twist * 0.6, 0);
-
-    // ── Reach correction: if the grip is beyond the arm's reach, shift the body horizontally
-    this.body.updateMatrix();
-    this.updateShoulder(this.rShoulder, this.sW);
-    const baseX = this.body.position.x;
-    const baseZ = this.body.position.z;
-    for (let iter = 0; iter < 4; iter++) {
-      const excess = this.sW.distanceTo(target) - REACH * 0.985;
-      if (excess <= 1e-4) break;
-      this.tmp.subVectors(target, this.sW);
-      this.tmp.y = 0;
-      const hl = this.tmp.length();
-      if (hl > 1e-6) {
-        const shift = Math.min(excess, hl);
-        this.tmp.multiplyScalar(shift / hl);
-        this.body.position.add(this.tmp);
-        // cap the correction (arm straightens instead) and never walk into the table
-        const ox = this.body.position.x - baseX;
-        const oz = this.body.position.z - baseZ;
-        const ol = Math.hypot(ox, oz);
-        if (ol > MAX_REACH_SHIFT) {
-          this.body.position.x = baseX + (ox * MAX_REACH_SHIFT) / ol;
-          this.body.position.z = baseZ + (oz * MAX_REACH_SHIFT) / ol;
-        }
-        this.body.position.x = THREE.MathUtils.clamp(this.body.position.x, -X_LIMIT, X_LIMIT);
-        this.body.position.z = Math.min(this.body.position.z, -1.65);
-        this.updateShoulder(this.rShoulder, this.sW);
-      } else break;
+    // ── reach: soft clamp; the shoulder cap slides by whatever the arm cannot cover
+    const r = this.tmp.subVectors(wrist, anchor);
+    const d = r.length();
+    if (d > 1e-5) this.dir.copy(r).divideScalar(d); // else keep the previous direction
+    const dc = softMin(softMax(d));
+    const shoulder = this.shoulder;
+    if (d > dc) {
+      // too far: slide toward the wrist along a flattened direction (mostly forward/sideways,
+      // like a body lean) by the exact amount that leaves the wrist dc away
+      const v = this.alt.set(this.dir.x, this.dir.y * SLIDE_VERTICAL, this.dir.z).normalize();
+      const rv = r.dot(v);
+      const lambda = rv - Math.sqrt(Math.max(rv * rv - d * d + dc * dc, 0));
+      shoulder.copy(anchor).addScaledVector(v, lambda);
+      // (only if the wrist is far below) finish along the remaining line
+      const q = this.perp.subVectors(wrist, shoulder);
+      const ql = q.length();
+      if (ql > dc) shoulder.copy(wrist).addScaledVector(q, -dc / ql);
+    } else {
+      // too close (or in range: d === dc): shoulder backs off straight along the arm line
+      shoulder.copy(wrist).addScaledVector(this.dir, -dc);
     }
+    this.lastSlide = shoulder.distanceTo(anchor);
+    this.dir.subVectors(wrist, shoulder).divideScalar(dc);
 
-    this.lastReachShift = Math.hypot(this.body.position.x - baseX, this.body.position.z - baseZ);
-
-    // ── Legs: feet planted, knees bend forward as the hips sink (body-local space)
-    for (const L of this.legs) {
-      this.legHip.set(L.side * 0.1, this.torso.position.y, 0);
-      this.legAnkle.set(L.side * 0.11, ANKLE_Y, 0);
-      this.pole.set(L.side * 0.15, 0, 1);
-      this.solveArm(this.legHip, this.legAnkle, this.pole, this.eW, this.hW, THIGH, SHIN);
-      this.placeSegment(L.thigh, this.legHip, this.eW);
-      this.placeSegment(L.shin, this.eW, this.hW);
-      L.knee.position.copy(this.eW);
-      L.ankle.position.copy(this.hW);
-      this.legSock.subVectors(this.eW, this.hW).setLength(0.13).add(this.hW);
-      this.placeSegment(L.sock, this.legSock, this.hW);
-    }
-
-    // ── Right arm: 2-bone IK to the grip
-    // pole: elbow points down, out to the right side (-x) and slightly back
-    this.pole.set(-0.65, -1, -0.35);
-    this.solveArm(this.sW, target, this.pole, this.eW, this.hW);
-    this.placeSegment(this.rUpper, this.sW, this.eW);
-    this.placeSegment(this.rFore, this.eW, this.hW);
-    this.rElbow.position.copy(this.eW);
-    this.rHand.position.copy(this.hW);
-    this.rHand.quaternion.setFromUnitVectors(Y_AXIS, this.tmp.subVectors(this.hW, this.eW).normalize());
-
-    // ── Left arm: relaxed, balanced in front (counter-swings slightly)
-    this.updateShoulder(this.lShoulder, this.sW);
-    const sway = Math.sin(this.time * 1.3) * 0.015;
-    this.tmp2.set(0.3, 1.0 + this.lean * 0.4 + 0.01 * breath, 0.22 - this.twist * 0.25 + sway);
-    this.tmp2.applyMatrix4(this.body.matrix); // body-local -> group-local
-    this.pole.set(0.7, -1, -0.3);
-    this.solveArm(this.sW, this.tmp2, this.pole, this.eW, this.hW);
-    this.placeSegment(this.lUpper, this.sW, this.eW);
-    this.placeSegment(this.lFore, this.eW, this.hW);
-    this.lElbow.position.copy(this.eW);
-    this.lHand.position.copy(this.hW);
-  }
-
-  /** shoulder anchor position in group-local space (body matrix must be current) */
-  private updateShoulder(anchor: THREE.Object3D, out: THREE.Vector3): void {
-    this.body.updateMatrix();
-    this.torso.updateMatrix();
-    out.copy(anchor.position).applyMatrix4(this.torso.matrix).applyMatrix4(this.body.matrix);
-  }
-
-  /**
-   * Analytic two-bone IK. s = shoulder, t = target, pole = preferred elbow direction.
-   * Writes elbow and hand (hand = t when reachable, else the clamped point toward t).
-   */
-  private solveArm(
-    s: THREE.Vector3,
-    t: THREE.Vector3,
-    pole: THREE.Vector3,
-    elbow: THREE.Vector3,
-    hand: THREE.Vector3,
-    a = UPPER_ARM,
-    b = FOREARM,
-  ): void {
-    const dir = this.ikDir.subVectors(t, s);
-    let d = dir.length();
-    if (d < 1e-6) {
-      dir.set(0, -1, 0);
-      d = 1e-6;
-    } else dir.divideScalar(d);
-    const dc = THREE.MathUtils.clamp(d, Math.abs(a - b) + 0.02, a + b - 1e-4);
+    // ── elbow: two-bone IK in the plane spanned by the arm line and the pole
+    const a = UPPER_ARM;
+    const b = FOREARM;
     const cosA = THREE.MathUtils.clamp((a * a + dc * dc - b * b) / (2 * a * dc), -1, 1);
     const sinA = Math.sqrt(1 - cosA * cosA);
-    const perp = this.ikPerp.copy(pole).addScaledVector(dir, -pole.dot(dir));
-    if (perp.lengthSq() < 1e-8) perp.set(0, 0, 1).addScaledVector(dir, -dir.z);
-    if (perp.lengthSq() < 1e-8) perp.set(1, 0, 0).addScaledVector(dir, -dir.x);
+    // pole = fixed world direction plus "behind the blade" (-normal), so the elbow and forearm
+    // stay on the opponent's side of the blade; the normal only changes smoothly during a swing
+    const pole = this.pole.copy(POLE).addScaledVector(this.bz, -POLE_AWAY).normalize();
+    const perp = this.perp.copy(pole).addScaledVector(this.dir, -pole.dot(this.dir));
+    const pl = perp.length();
+    this.lastPolePerp = pl;
+    if (pl < POLE_BLEND_BELOW) {
+      // continuous blend toward the secondary pole as the main one degenerates
+      const k = 1 - pl / POLE_BLEND_BELOW;
+      this.alt.copy(POLE_ALT).addScaledVector(this.dir, -POLE_ALT.dot(this.dir));
+      perp.addScaledVector(this.alt, k * k);
+    }
+    if (perp.lengthSq() < 1e-10) perp.set(-1, 0, 0).addScaledVector(this.dir, this.dir.x);
     perp.normalize();
-    elbow.copy(s).addScaledVector(dir, a * cosA).addScaledVector(perp, a * sinA);
-    // hand on target when reachable, else the furthest point toward it (arm nearly straight)
-    hand.copy(s).addScaledVector(dir, dc);
-  }
+    const elbow = this.elbow.copy(shoulder).addScaledVector(this.dir, a * cosA).addScaledVector(perp, a * sinA);
 
-  /** stretch a unit capsule (height 1 + caps along Y) between two points */
-  private placeSegment(seg: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
-    const d = this.tmp.subVectors(b, a);
-    const l = d.length();
-    seg.position.addVectors(a, b).multiplyScalar(0.5);
-    if (l < 1e-6) return;
-    seg.quaternion.setFromUnitVectors(Y_AXIS, d.divideScalar(l));
-    seg.scale.set(1, l, 1);
+    // ── place meshes
+    // drawn forearm: from the wrist toward the IK elbow. Its direction is eased (frame-rate
+    // independent) and turn-rate capped, so the brief fast turns of the hidden arm (wrist sweeping
+    // close past the shoulder) never read as a flip. The wrist itself is never smoothed.
+    this.fore.position.copy(wrist);
+    const fd = this.tmp.subVectors(elbow, wrist);
+    const fl = fd.length();
+    if (fl > 1e-6) {
+      this.qTarget.setFromUnitVectors(Y_AXIS, fd.divideScalar(fl));
+      if (!this.foreInit) {
+        this.fore.quaternion.copy(this.qTarget);
+        this.foreInit = true;
+      } else if (dtStep > 0) {
+        const ang = this.fore.quaternion.angleTo(this.qTarget);
+        if (ang > 1e-6) {
+          const eased = ang * (1 - Math.exp(-dtStep / FORE_EASE_TIME));
+          const step = Math.min(eased, FORE_MAX_TURN_RATE * dtStep);
+          this.fore.quaternion.rotateTowards(this.qTarget, step);
+        }
+      }
+    }
+    this.hand.position.copy(grip).addScaledVector(this.by, -HAND_BELOW_GRIP).addScaledVector(this.bz, -HAND_BEHIND_GRIP);
+    this.hand.quaternion.copy(this.qGroup).multiply(poseQuaternion(pose, this.q));
   }
 
   dispose(): void {
     this.scene.remove(this.group);
     this.geometries.forEach((g) => g.dispose());
-    this.materials.forEach((m) => m.dispose());
+    this.material.dispose();
   }
 }

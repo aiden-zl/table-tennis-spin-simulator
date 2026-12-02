@@ -1,0 +1,138 @@
+/* Result panel: stats line, result block, spin-cam frame. Tokens from theme.css only. */
+.sl-resultpanel {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sl-resultpanel [hidden] { display: none !important; }
+
+/* right column: stats on top, the result block under it down to the bottom gutter */
+.sl-rp-col {
+  position: absolute;
+  top: 80px;
+  right: var(--g4);
+  bottom: var(--g4);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--g3);
+  pointer-events: none;
+}
+
+/* ── stats: one plain line */
+.sl-rp-stats {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: var(--g2);
+}
+
+/* ── result block */
+.sl-rp-block {
+  position: relative;
+  width: 360px;
+  max-width: calc(100vw - 2 * var(--g4));
+  min-height: 0;
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-m);
+  overflow: hidden;
+}
+.sl-rp-body {
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stone) transparent;
+  padding: var(--g4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--g3);
+}
+.sl-resultpanel .sl-rp-close { margin-left: var(--g2); }
+.sl-rp-top { display: flex; flex-direction: column; gap: var(--g2); }
+.sl-rp-word { color: var(--paper); }
+.sl-rp-word.c-lime { color: var(--lime); }
+.sl-rp-headline { color: var(--paper); }
+.sl-rp-suggest { color: var(--paper); }
+
+.sl-rp-actions { flex: none; display: flex; align-items: center; gap: var(--g2); }
+.sl-resultpanel .sl-rp-more { align-self: flex-start; }
+
+.sl-rp-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g3);
+}
+.sl-rp-label { color: var(--stone); font-size: var(--t-s); }
+
+.sl-rp-spin {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--g3);
+}
+.sl-rp-spin-col { display: flex; flex-direction: column; gap: var(--g1); }
+.sl-rp-spin-val { color: var(--paper); }
+
+.sl-rp-tips { display: flex; flex-direction: column; gap: var(--g2); color: var(--stone); }
+
+.sl-rp-win { display: flex; flex-direction: column; gap: var(--g2); }
+.sl-rp-win-title { display: flex; justify-content: space-between; gap: var(--g3); }
+.sl-rp-win-title > .b { white-space: nowrap; }
+.sl-rp-win-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: var(--g2);
+  row-gap: var(--g1);
+  align-items: baseline;
+}
+.sl-rp-win-nums {
+  display: flex;
+  justify-content: space-between;
+  column-gap: var(--g2);
+  color: var(--paper);
+  white-space: nowrap;
+}
+.sl-rp-win-row > .sl-rp-bar { grid-column: 1 / -1; }
+
+/* flat bar: raised track, lime passing range, best and you ticks */
+.sl-rp-bar {
+  position: relative;
+  height: 14px;
+  background: linear-gradient(var(--raised), var(--raised)) 0 50% / 100% 6px no-repeat;
+  border-radius: 3px;
+}
+.sl-rp-bar > span { position: absolute; }
+.sl-rp-bar-range { top: 4px; height: 6px; border-radius: 3px; background: var(--lime); }
+.sl-rp-bar-best { width: 2px; margin-left: -1px; top: 2px; height: 10px; background: var(--paper); }
+.sl-rp-bar-you { width: 2px; margin-left: -1px; top: 0; height: 14px; background: var(--paper); }
+
+/* ── spin cam: bottom-right corner; hidden while the result is open and before the first ball */
+.sl-rp-cam {
+  position: absolute;
+  right: var(--g4);
+  bottom: var(--g4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--g2);
+  pointer-events: none;
+}
+.sl-rp-cam-box {
+  width: 200px;
+  height: 200px;
+  border-radius: var(--r-m);
+  overflow: hidden;
+}
+.sl-resultpanel.is-result-open .sl-rp-cam { display: none; }
+.sl-root[data-phase='idle'] .sl-rp-cam { display: none; }
+
+.sl-resultpanel .btn { font-size: var(--t-s); font-weight: 700; color: var(--paper); }
+.sl-resultpanel .btn:hover { color: var(--ink); }
+.sl-resultpanel .btn-accent { color: var(--ink); }
+
+/* short screens: the outcome word drops a size */
+@media (max-height: 800px) {
+  .sl-rp-word { font-size: var(--t-l); }
+  .sl-rp-body { gap: var(--g2); padding: var(--g3); }
+}

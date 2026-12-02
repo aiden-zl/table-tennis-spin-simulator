@@ -1,5 +1,5 @@
 /**
- * SHARED CONTRACTS — every module codes against these types. Do not change a signature here
+ * SHARED CONTRACTS, every module codes against these types. Do not change a signature here
  * without coordinating; other modules are written in parallel against it.
  *
  * Coordinate system, units and spin sign conventions: see src/physics/constants.ts header.
@@ -23,7 +23,7 @@ export type Pace = 'slow' | 'medium' | 'fast';
 /** What the user (custom mode) or the bot asks the opponent to play. */
 export interface ShotSpec {
   kind: ShotKind;
-  /** spin relative to the ball's direction of travel (rps) — see SpinSpec docs */
+  /** spin relative to the ball's direction of travel (rps), see SpinSpec docs */
   spin: SpinSpec;
   pace: Pace;
   /**
@@ -116,7 +116,7 @@ export interface CoachReport {
   /** player's angle error vs ideal (deg). + means the player was more OPEN / more RIGHT */
   pitchError?: number;
   yawError?: number;
-  /** headline, e.g. "Into the net — too closed for this backspin" */
+  /** headline, e.g. "Into the net, too closed for this backspin" */
   headline: string;
   /** 1-3 short coaching sentences, generated from simulated outcomes */
   tips: string[];

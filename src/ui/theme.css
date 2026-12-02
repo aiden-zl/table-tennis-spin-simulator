@@ -1,0 +1,128 @@
+/*
+ * Spin Lab design system. Every UI part uses ONLY these tokens and primitives.
+ *   Type: the Apple system face (SF Pro), Regular 400 + Bold 700 only. Four sizes only: --t-s 14, --t-m 18, --t-l 32, --t-xl 72.
+ *   Colour: --ink, --lime (2 colours) and --paper, --stone, --raised (3 shades). No other values.
+ *   No borders, no dividers, no full pills (soft corners: --r-s 8px controls, --r-m 14px panels),
+ *   no transitions/animations,
+ *   no captions under controls, no em dashes in copy.
+ */
+.sl-root {
+  --ink: #16170f;
+  --lime: #d2ff00;
+  --paper: #f2f2ea;
+  --stone: #8b8e80;
+  --raised: #2a2d22;
+
+  --t-s: 14px;
+  --t-m: 18px;
+  --t-l: 32px;
+  --t-xl: 72px;
+
+  /* corner radii: soft, never a full pill */
+  --r-s: 8px;
+  --r-m: 14px;
+
+  /* spacing scale (layout only) */
+  --g1: 4px;
+  --g2: 8px;
+  --g3: 16px;
+  --g4: 24px;
+  --g5: 40px;
+
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', Helvetica, 'Segoe UI', Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+  font-size: var(--t-s);
+  line-height: 1.3;
+  color: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+:where(.sl-root) *, :where(.sl-root) *::before, :where(.sl-root) *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  transition: none;
+  animation: none;
+}
+:where(.sl-root) :where(button, input) { font: inherit; color: inherit; }
+
+/* Type roles (the only four sizes): sentence case, tracking tightens as type grows. */
+.t-s { font-size: var(--t-s); letter-spacing: -0.01em; }
+.t-m { font-size: var(--t-m); letter-spacing: -0.02em; }
+.t-l { font-size: var(--t-l); line-height: 1.1; letter-spacing: -0.02em; }
+.t-xl { font-size: var(--t-xl); line-height: 1; letter-spacing: -0.03em; }
+.b { font-weight: 700; }
+.c-lime { color: var(--lime); }
+.c-stone { color: var(--stone); }
+.c-ink { color: var(--ink); }
+
+/* Surfaces: solid blocks, never outlined */
+.blk { background: var(--ink); pointer-events: auto; }
+.blk-raised { background: var(--raised); pointer-events: auto; }
+
+/* Buttons: hard-edged solid rectangles */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--g2);
+  min-height: 40px;
+  padding: 0 var(--g3);
+  border-radius: var(--r-s);
+  background: var(--raised);
+  color: var(--paper);
+  font-size: var(--t-s);
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.btn:hover { background: var(--stone); color: var(--ink); }
+.btn-accent { background: var(--lime); color: var(--ink); }
+.btn-accent:hover { background: var(--paper); color: var(--ink); }
+.btn-quiet { background: transparent; color: var(--stone); padding: 0; min-height: 0; border-radius: 0; }
+.btn-quiet:hover { background: transparent; color: var(--paper); }
+.btn-sq { width: 40px; padding: 0; justify-content: center; }
+.btn:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+/* key hint shown inside a button: just stone text, never a boxed key cap */
+.btn .key { font-weight: 400; color: var(--stone); }
+.btn-accent .key { color: var(--ink); }
+
+/* Option group: plain text options, the active one becomes a lime block */
+.opt { display: flex; gap: var(--g1); pointer-events: auto; }
+.opt > button {
+  min-height: 32px;
+  padding: 0 var(--g2);
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--stone);
+  font-size: var(--t-s);
+  font-weight: 400;
+  cursor: pointer;
+}
+.opt > button:hover { color: var(--paper); }
+.opt > button.on { background: var(--lime); color: var(--ink); font-weight: 700; }
+
+/* Range: flat track (raised), lime fill drawn by the element via --p (0..100), square thumb */
+.rng {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: linear-gradient(var(--lime), var(--lime)) 0 50% / var(--p, 50%) 4px no-repeat,
+    linear-gradient(var(--raised), var(--raised)) 0 50% / 100% 4px no-repeat;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 20px; border-radius: 6px; background: var(--paper); }
+.rng::-moz-range-thumb { width: 12px; height: 20px; background: var(--paper); border: 0; border-radius: 6px; }
+.rng:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+
+/* small tracked label above a control */
+.lbl { font-size: var(--t-s); color: var(--stone); }

@@ -1,0 +1,65 @@
+/* HUD: stroke block bottom-left, angle readouts bottom-centre, action slot above them. */
+.sl-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sl-hud [hidden] { display: none !important; }
+
+/* ── bottom-left: stroke row + strength, no block behind */
+.sl-hud-left {
+  position: absolute;
+  left: var(--g4);
+  bottom: var(--g4);
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g2);
+  pointer-events: auto;
+}
+.sl-hud-strokes { gap: 0; }
+.sl-hud .sl-hud-strokes > button { min-height: 36px; padding: 0 var(--g3); }
+.sl-hud .sl-hud-strokes > button:first-child { padding-left: var(--g2); }
+.sl-hud-strength { margin-top: var(--g3); display: flex; flex-direction: column; gap: var(--g1); }
+.sl-hud-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--g2); }
+
+/* ── bottom-centre: readouts docked to the bottom edge */
+.sl-hud-centre {
+  position: absolute;
+  left: 50%;
+  bottom: var(--g4);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--g4);
+  pointer-events: none;
+}
+.sl-hud-reads {
+  display: flex;
+  justify-content: center;
+  gap: var(--g5);
+}
+.sl-hud-read {
+  width: 168px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--g1);
+}
+.sl-hud-num { color: var(--paper); white-space: nowrap; }
+
+/* ── action slot: exactly one button at a time */
+.sl-action {
+  display: flex;
+  justify-content: center;
+  min-height: 48px;
+}
+.sl-hud .sl-hud-cta {
+  min-height: 48px;
+  padding: 0 var(--g4);
+  gap: var(--g3);
+  font-size: var(--t-m);
+  pointer-events: auto;
+}
+.sl-hud .sl-hud-cta .key { font-size: var(--t-s); font-weight: 400; color: var(--ink); opacity: 0.55; }

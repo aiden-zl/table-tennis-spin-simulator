@@ -14,7 +14,7 @@
  * when the exact speed/spin combination is not reachable by a single impulse.
  *
  * Brush relation (follows from the impulse model, r = -R n):
- *   spin change  Δw ∝ r × Jt ∝ (brush) × n     — brush = tangential motion of the paddle
+ *   spin change  Δw ∝ r × Jt ∝ (brush) × n    , brush = tangential motion of the paddle
  *   relative to the ball's contact point. Brushing UP behind a ball flying to +z gives
  *   w.x > 0 (topspin); brushing DOWN/under gives backspin; brushing toward -x gives w.y > 0.
  */

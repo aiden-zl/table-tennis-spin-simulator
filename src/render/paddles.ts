@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import type { PaddlePose } from '../contracts';
 import { PADDLE_HALF_HEIGHT, PADDLE_HALF_WIDTH } from '../physics/constants';
+import { PALETTE } from '../theme';
 
 export interface PaddleMeshOptions {
-  /** colour of the hitting (front, +Z local) rubber */
-  frontColor: number;
-  backColor: number;
+  /** colour of the hitting (front, +Z local) rubber; defaults to PALETTE.lime */
+  frontColor?: number;
+  /** colour of the back rubber; defaults to PALETTE.ink */
+  backColor?: number;
   /** semi-transparent (player's paddle, so the ball stays visible) */
   opacity?: number;
-  /** ghost style (wireframe-ish, used for the "ideal angle" paddle) */
+  /** ghost style (flat translucent paper, used for the "ideal angle" paddle) */
   ghost?: boolean;
 }
 
@@ -63,9 +65,13 @@ function handleGeometry(): THREE.LatheGeometry {
   return g;
 }
 
+/** Opacity of the ghost ("ideal angle") paddle. */
+const GHOST_OPACITY = 0.35;
+
 /**
  * Paddle model. LOCAL FRAME: origin = blade centre, +Z = front face normal (frontColor side),
  * +Y = from handle toward blade tip. Blade ~ 15 x 16 cm, handle ~ 10 cm below the blade.
+ * Flat, matte look: paper blade, stone handle, ink band; every material from PALETTE.
  *
  * group.userData.materials holds every material (for fades); call disposePaddle() to free.
  */
@@ -73,17 +79,18 @@ export function createPaddleMesh(opts: PaddleMeshOptions): THREE.Group {
   const group = new THREE.Group();
   group.name = opts.ghost ? 'paddle-ghost' : 'paddle';
   const ghost = !!opts.ghost;
-  const opacity = ghost ? 0.3 : opts.opacity ?? 1;
+  const opacity = ghost ? GHOST_OPACITY : opts.opacity ?? 1;
   const transparent = ghost || opacity < 1;
   const materials: THREE.Material[] = [];
 
-  const mat = (color: number, rough: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
+  const mat = (color: number, rough: number) => {
     const m = ghost
       ? new THREE.MeshStandardMaterial({
-          color: 0x9ff8ff,
-          emissive: 0x22d3ee,
-          emissiveIntensity: 0.9,
-          roughness: 0.4,
+          // one flat translucent paper silhouette; a little paper emissive keeps it even
+          color: PALETTE.paper,
+          emissive: PALETTE.paper,
+          emissiveIntensity: 0.25,
+          roughness: 0.9,
           metalness: 0,
           transparent: true,
           opacity,
@@ -97,20 +104,19 @@ export function createPaddleMesh(opts: PaddleMeshOptions): THREE.Group {
           transparent,
           opacity,
           depthWrite: !transparent,
-          ...extra,
         });
+    m.userData.baseOpacity = m.opacity;
     materials.push(m);
     return m;
   };
 
-  const woodMat = mat(0xd8a868, 0.55);
-  const handleMat = mat(0xe8bd82, 0.5);
-  const frontMat = mat(opts.frontColor, 0.42);
-  const backMat = mat(opts.backColor, 0.42);
-  const bandMat = mat(0x2b3a67, 0.4);
-  if (ghost) (frontMat as THREE.MeshStandardMaterial).emissiveIntensity = 1.3;
+  const woodMat = mat(PALETTE.paper, 0.85);
+  const handleMat = mat(PALETTE.stone, 0.85);
+  const frontMat = mat(opts.frontColor ?? PALETTE.lime, 0.75);
+  const backMat = mat(opts.backColor ?? PALETTE.ink, 0.75);
+  const bandMat = mat(PALETTE.ink, 0.8);
 
-  // Wooden core (full outline -> its rim shows around the slightly smaller rubbers)
+  // Blade core (full outline, so its paper rim shows around the slightly smaller rubbers)
   const coreShape = new THREE.Shape(bladePoints(1));
   const core = new THREE.ExtrudeGeometry(coreShape, {
     depth: WOOD_HALF_DEPTH * 2,
@@ -136,7 +142,7 @@ export function createPaddleMesh(opts: PaddleMeshOptions): THREE.Group {
   back.name = 'rubber-back';
   group.add(back);
 
-  // Handle + decorative band
+  // Handle + ink band
   const handle = new THREE.Mesh(handleGeometry(), handleMat);
   group.add(handle);
   const bandGeo = new THREE.CylinderGeometry(0.0138, 0.0132, 0.008, 24, 1, true);
@@ -144,32 +150,6 @@ export function createPaddleMesh(opts: PaddleMeshOptions): THREE.Group {
   const band = new THREE.Mesh(bandGeo, bandMat);
   band.position.y = -0.1;
   group.add(band);
-
-  // Outlines (ghost and translucent paddles keep a readable silhouette)
-  if (transparent) {
-    const lineMat = new THREE.LineBasicMaterial({
-      color: ghost ? 0xc8fdff : 0xffffff,
-      transparent: true,
-      opacity: ghost ? 0.95 : Math.min(1, opacity + 0.45),
-      depthWrite: false,
-    });
-    materials.push(lineMat);
-    const outlinePts = bladePoints(1.002, 72).map((p) => new THREE.Vector3(p.x, p.y, 0));
-    const outlineGeo = new THREE.BufferGeometry().setFromPoints(outlinePts);
-    const zf = RUBBER_Z0 + RUBBER_DEPTH + 0.0003;
-    const o1 = new THREE.LineLoop(outlineGeo, lineMat);
-    o1.position.z = zf;
-    const o2 = new THREE.LineLoop(outlineGeo.clone(), lineMat);
-    o2.position.z = -zf;
-    group.add(o1, o2);
-    // handle silhouette as a thin outline in the blade plane
-    const hp = [
-      [0.0095, -0.076], [0.0125, -0.11], [0.0135, -0.14], [0.0172, -0.176], [0.01, -0.1862],
-      [-0.01, -0.1862], [-0.0172, -0.176], [-0.0135, -0.14], [-0.0125, -0.11], [-0.0095, -0.076],
-    ].map(([x, y]) => new THREE.Vector3(x, y, 0));
-    const h1 = new THREE.Line(new THREE.BufferGeometry().setFromPoints(hp), lineMat);
-    group.add(h1);
-  }
 
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {

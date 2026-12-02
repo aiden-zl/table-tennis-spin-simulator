@@ -1,0 +1,136 @@
+/* Custom-mode left column. Tokens and primitives from theme.css only. */
+.sl-custom {
+  position: absolute;
+  left: var(--g4);
+  top: 80px;
+  width: 300px;
+  max-height: calc(100vh - 80px - 200px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--g2);
+  z-index: 3;
+  pointer-events: auto;
+}
+.sl-custom [hidden] { display: none !important; }
+
+/* dropdown: one solid bar, the list drops under it as one solid block */
+.slc-menu { position: relative; flex: none; }
+.sl-custom .slc-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--g2) var(--g3);
+  border-radius: var(--r-m);
+  background: var(--raised);
+  color: var(--paper);
+  font-size: var(--t-m);
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.sl-custom .slc-menu-btn:hover { background: var(--stone); color: var(--ink); }
+.sl-custom .slc-menu-btn[aria-expanded='true'] { background: var(--paper); color: var(--ink); }
+.slc-menu-label { min-width: 0; }
+.slc-menu-chev { flex: none; }
+.slc-menu-btn:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+
+.slc-menu-list {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + var(--g1));
+  left: 0;
+  width: 100%;
+  padding: var(--g1);
+  border-radius: var(--r-m);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 150px - var(--g4));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stone) transparent;
+}
+.sl-custom .slc-preset {
+  display: block;
+  width: 100%;
+  padding: var(--g2) var(--g3);
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--t-s);
+  text-align: left;
+  cursor: pointer;
+}
+.sl-custom .slc-preset:hover, .sl-custom .slc-preset:focus-visible { background: var(--stone); outline: none; }
+.sl-custom .slc-preset.on { background: var(--lime); font-weight: 700; }
+
+.sl-custom .slc-adjust { align-self: flex-start; padding: var(--g1) 0; font-size: var(--t-s); }
+
+/* adjustments: one column that scrolls when the window is short */
+.slc-shape {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stone) transparent;
+  padding: var(--g2) var(--g2) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g4);
+}
+.slc-shape::-webkit-scrollbar { width: 6px; }
+.slc-shape::-webkit-scrollbar-thumb { background: var(--stone); }
+
+.slc-two { display: flex; justify-content: space-between; gap: var(--g2); flex-wrap: wrap; }
+.slc-two .opt { gap: 0; }
+.sl-custom .slc-two .opt > button { padding: 0 var(--g2); }
+.slc-optwrap { display: flex; flex-direction: column; gap: var(--g1); }
+
+.slc-sec { display: flex; flex-direction: column; gap: var(--g3); }
+.slc-rng { display: flex; flex-direction: column; gap: var(--g1); }
+.slc-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--g2); }
+.slc-row > .b { flex: none; white-space: nowrap; color: var(--paper); }
+
+/* flat landing-spot picker: the player's half, 1.525 wide by 1.37 long, net at the top */
+.slp {
+  position: relative;
+  flex: none;
+  width: 150px;
+  aspect-ratio: 1.525 / 1.37;
+  border-radius: var(--r-s);
+  overflow: hidden;
+  background: var(--raised);
+  cursor: crosshair;
+  touch-action: none;
+  pointer-events: auto;
+}
+.slp-zone {
+  position: absolute;
+  background: color-mix(in srgb, var(--stone) 18%, transparent);
+}
+.slp-centre {
+  position: absolute;
+  left: calc(50% - 1px);
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--paper);
+}
+.slp-marker {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+/* short screens: tighter adjustments so more of them fit without scrolling */
+@media (max-height: 800px) {
+  .slc-shape { gap: var(--g3); padding-top: 0; }
+  .slc-sec { gap: var(--g2); }
+  .slp { width: 120px; }
+}

@@ -391,20 +391,20 @@ function squareBlockTip(contact: BallState, spec: SpinSpec): string | null {
   const spinWord = back ? 'the backspin' : top ? 'the topspin' : null;
   switch (r.outcome) {
     case 'net':
-      return `A vertical block of this ball goes into the net${back ? ' — the backspin drags it down' : ''}.`;
+      return `A vertical block of this ball goes into the net${back ? ', as the backspin drags it down' : ''}.`;
     case 'own-side':
-      return `A vertical block of this ball drops onto your own side${back ? ' — the backspin drags it down' : ''}.`;
+      return `A vertical block of this ball drops onto your own side${back ? ', as the backspin drags it down' : ''}.`;
     case 'long':
-      return `A vertical block of this ball flies long${top ? ' — the topspin kicks it up off your face' : ''}.`;
+      return `A vertical block of this ball flies long${top ? ', as the topspin kicks it up off your face' : ''}.`;
     case 'short':
       return `A vertical block of this ball pops up and never reaches the net.`;
     case 'wide': {
       const side = (r.landing?.x ?? 0) > 0 ? 'right' : 'left';
       const why = Math.abs(spec.sidespin) >= 4 ? 'the sidespin kicks it off line' : "the ball's own sideways travel carries on off a face aimed at the middle";
-      return `A vertical block of this ball goes wide to your ${side} — ${why}.`;
+      return `A vertical block of this ball goes wide to your ${side}: ${why}.`;
     }
     case 'in':
-      return `A simple vertical block of this ball lands in${spinWord ? ` — ${spinWord} is not enough to beat it` : ''}.`;
+      return `A simple vertical block of this ball lands in${spinWord ? `: ${spinWord} is not enough to beat it` : ''}.`;
   }
 }
 
@@ -422,7 +422,7 @@ function sideTip(contact: BallState, spec: SpinSpec, w: AngleWindow, stroke: Str
   const shift = plain ? w.bestYaw - plain.bestYaw : 0;
   if (plain && Math.abs(shift) >= 2 && Math.sign(shift) === -Math.sign(drift))
     return `The sidespin kicks a straight return ${cm} cm to your ${driftSide}, so aim about ${Math.abs(Math.round(shift))}° further ${against} than for the same ball without sidespin (${fmtDeg(plain.bestYaw)} → ${fmtDeg(w.bestYaw)}).`;
-  return `The sidespin kicks a straight return ${cm} cm to your ${driftSide} — aim against it, toward your ${against}.`;
+  return `The sidespin kicks a straight return ${cm} cm to your ${driftSide}: aim against it, toward your ${against}.`;
 }
 
 function angleTip(control: PaddleControl, w: AngleWindow, pitchErr: number, yawErr: number, landed: boolean): string | null {
@@ -436,7 +436,7 @@ function angleTip(control: PaddleControl, w: AngleWindow, pitchErr: number, yawE
     return `That works too, but it's off the safest line: ${fmtDeg(w.bestPitch)} pitch with ${fmtDeg(w.bestYaw)} aim leaves the most margin.`;
   }
   if (pitchOk && yawOk && !landed) {
-    return `Your pitch (${fmtDeg(control.pitchDeg)}) and aim (${fmtDeg(control.yawDeg)}) each work on their own, but not together — try ${fmtDeg(w.bestPitch)} pitch with ${fmtDeg(w.bestYaw)} aim.`;
+    return `Your pitch (${fmtDeg(control.pitchDeg)}) and aim (${fmtDeg(control.yawDeg)}) each work on their own, but not together: try ${fmtDeg(w.bestPitch)} pitch with ${fmtDeg(w.bestYaw)} aim.`;
   }
   if (!pitchOk) {
     const dir = pitchErr < 0 ? 'closed' : 'open';
@@ -451,7 +451,7 @@ function angleTip(control: PaddleControl, w: AngleWindow, pitchErr: number, yawE
   if (parts.length) return parts.join(' ');
   if (Math.abs(pitchErr) > 4 || Math.abs(yawErr) > 4)
     return `Your angle was inside the window; the safest is ${fmtDeg(w.bestPitch)} pitch, ${fmtDeg(w.bestYaw)} aim (works from ${fmtDeg(w.pitchMin)} to ${fmtDeg(w.pitchMax)}).`;
-  return `Spot on — ${fmtDeg(w.bestPitch)} is the most forgiving angle for this ball.`;
+  return `Spot on: ${fmtDeg(w.bestPitch)} is the most forgiving angle for this ball.`;
 }
 
 function headlineFor(
@@ -468,27 +468,27 @@ function headlineFor(
       return nearEdge ? `In! But close to the edge against this ${spinName}` : `In! Nice return against the ${spinName}`;
     case 'net':
       if (pitchErr === undefined) return `Into the net against this ${spinName}`;
-      return pitchErr > 0 ? `Into the net — not enough pace to carry this ${spinName}` : `Into the net — too closed for this ${spinName}`;
+      return pitchErr > 0 ? `Into the net: not enough pace to carry this ${spinName}` : `Into the net: too closed for this ${spinName}`;
     case 'own-side':
       // no window for this stroke = no reference angle: don't guess a direction
       if (pitchErr === undefined) return `Hit your own side against this ${spinName}`;
-      if (pitchErr > 0) return `Hit your own side — the ${spinName} dragged it down; swing more forward`;
-      return `Hit your own side — face too closed for this ${spinName}`;
+      if (pitchErr > 0) return `Hit your own side: the ${spinName} dragged it down; swing more forward`;
+      return `Hit your own side: face too closed for this ${spinName}`;
     case 'long':
       if (pitchErr === undefined) return `Long against this ${spinName}`;
-      return pitchErr < 0 ? `Long — too much pace for this ${spinName}` : `Long — face too open for this ${spinName}`;
+      return pitchErr < 0 ? `Long: too much pace for this ${spinName}` : `Long: face too open for this ${spinName}`;
     case 'short':
       if (pitchErr === undefined) return `Didn't reach the net against this ${spinName}`;
-      if (pitchErr < 0) return `Didn't reach the net — face too closed, driven down on your side`;
-      return `Didn't reach the net — the ball popped up off an open face`;
+      if (pitchErr < 0) return `Didn't reach the net: face too closed, driven down on your side`;
+      return `Didn't reach the net: the ball popped up off an open face`;
     case 'wide': {
       const side = (landingX ?? yawErr ?? 0) > 0 ? 'right' : 'left';
-      return `Wide to the ${side} — adjust your aim for this ${spinName}`;
+      return `Wide to the ${side}: adjust your aim for this ${spinName}`;
     }
     case 'miss':
       return faceAway
-        ? 'The ball slipped past — your face was turned away from it'
-        : 'Missed the ball — get the paddle to it first';
+        ? 'The ball slipped past: your face was turned away from it'
+        : 'Missed the ball: get the paddle to it first';
   }
 }
 
@@ -572,7 +572,7 @@ export function analyzeReturn(contact: BallState, control: PaddleControl, actual
       Math.min(control.yawDeg - ideal.yawMin, ideal.yawMax - control.yawDeg) < 3);
   const lobClearance = actual && actual.outcome === 'in' && (actual.netClearance ?? 0) > LOB_CLEARANCE ? actual.netClearance! : undefined;
   if (lobClearance !== undefined)
-    tips.push(`That landed, but as a lob ${Math.round(lobClearance * 100)} cm over the net — a real opponent would smash it.`);
+    tips.push(`That landed, but as a lob ${Math.round(lobClearance * 100)} cm over the net: a real opponent would smash it.`);
   const faceAway = outcome === 'miss' && !paddleMeetsBall(contact, control);
   if (faceAway) {
     const target = ideal ? ` Try about ${fmtDeg(ideal.bestPitch)}.` : '';
@@ -591,7 +591,7 @@ export function analyzeReturn(contact: BallState, control: PaddleControl, actual
     const str = Math.abs(suggestedStrength - control.strength) >= 0.05 ? ` with ${Math.round(suggestedStrength * 100)}% strength` : '';
     tips.push(`${why} Try ${how} at about ${fmtDeg(suggestedWindow.bestPitch)}${str}.`);
   } else if (!ideal) {
-    tips.push(`No ${strokeLabel(control.stroke)} angle returns this ball at that strength — try another stroke.`);
+    tips.push(`No ${strokeLabel(control.stroke)} angle returns this ball at that strength: try another stroke.`);
   }
   const sq = squareBlockTip(contact, spec);
   const side = ideal
@@ -601,7 +601,7 @@ export function analyzeReturn(contact: BallState, control: PaddleControl, actual
       : null;
   if (side && tips.length < 3) tips.push(side);
   if (sq && tips.length < 3) tips.push(sq);
-  if (tips.length < 3 && outcome !== 'in') tips.push(`It was ${spinText.toLowerCase()} — read it from the opponent's swing.`);
+  if (tips.length < 3 && outcome !== 'in') tips.push(`It was ${spinText.toLowerCase()}: read it from the opponent's swing.`);
   if (tips.length === 0) tips.push(`It was ${spinText.toLowerCase()}.`);
 
   let idealPath;
@@ -619,7 +619,7 @@ export function analyzeReturn(contact: BallState, control: PaddleControl, actual
     yawError,
     headline:
       lobClearance !== undefined
-        ? `In — but only as a high lob against this ${spinName}`
+        ? `In, but only as a high lob against this ${spinName}`
         : headlineFor(outcome, spinName, pitchError, yawError, actual?.landing?.x, nearEdge, faceAway),
     tips: tips.slice(0, 3),
     idealPath,

@@ -1,5 +1,5 @@
 /**
- * Spin Lab — integration layer. Wires the pure simulation (RallyEngine, shots, coach) to the
+ * Spin Lab: integration layer. Wires the pure simulation (RallyEngine, shots, coach) to the
  * three.js renderer, the DOM overlay and the input controller.
  */
 import type { PaddleControl, PaddlePose, RallyPhase, RallyResult, ShotPlan, ShotSpec } from './contracts';
@@ -20,6 +20,7 @@ import { BallView, SpinInspector, type BallViewOptions } from './render/ballView
 import { Markers } from './render/markers';
 import { applyPose, createPaddleMesh, setPaddleFade } from './render/paddles';
 import { UI, type Settings } from './ui/ui';
+import { PALETTE, css } from './theme';
 
 const FREEZE_LEAD = 0.12;
 const AUTO_NEXT_DELAY = 2.6;
@@ -67,8 +68,8 @@ function boot(): void {
   const ballView = new BallView(scene);
   const markers = new Markers(scene);
   const avatar = new OpponentAvatar(scene);
-  const playerPaddle = createPaddleMesh({ frontColor: 0xd62828, backColor: 0x1b1b1b, opacity: 0.62 });
-  const opponentPaddle = createPaddleMesh({ frontColor: 0xd62828, backColor: 0x1b1b1b });
+  const playerPaddle = createPaddleMesh({ frontColor: PALETTE.lime, backColor: PALETTE.ink, opacity: 0.62 });
+  const opponentPaddle = createPaddleMesh({ frontColor: PALETTE.lime, backColor: PALETTE.ink });
   scene.add(playerPaddle, opponentPaddle);
   const sfx = new Sfx();
 
@@ -261,7 +262,7 @@ function boot(): void {
     else {
       p = planShot(customSpec);
       if (!p) {
-        ui.toast("That spin/placement combination can't land on the table — try less spin or a different pace.");
+        ui.toast("That shot can't land. Try less spin or another pace.");
         return;
       }
       // planShot may have moved the target or changed the pace to make the shot land: say so
@@ -340,7 +341,7 @@ function boot(): void {
       if (settings.opponentMode !== 'custom' || (ph !== 'idle' && ph !== 'result')) return;
       const p = planShot(customSpec);
       if (!p) {
-        ui.toast("This combination can't land on the table — it will be adjusted or rejected.");
+        ui.toast("That shot can't land as set. It will be adjusted.");
         markers.setPath('incoming', null);
         return;
       }
@@ -429,7 +430,7 @@ function boot(): void {
         sfx.floor();
         break;
       case 'frozen':
-        ui.toast('Frozen — read the spin, set your angle, then Hit (Space)');
+        // the HUD's HIT button already says what to do
         break;
       case 'contact': {
         lastResult = ev.result;
@@ -561,7 +562,7 @@ try {
 } catch (err) {
   console.error(err);
   const el = document.createElement('pre');
-  el.style.cssText = 'position:fixed;inset:20px;color:#b91c1c;background:#fff;padding:16px;font:14px monospace;white-space:pre-wrap;z-index:99';
+  el.style.cssText = `position:fixed;inset:20px;color:${css('paper')};background:${css('ink')};padding:16px;font:14px -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;white-space:pre-wrap;z-index:99`;
   el.textContent = `Spin Lab failed to start:\n${err instanceof Error ? err.stack ?? err.message : String(err)}`;
   document.body.appendChild(el);
 }

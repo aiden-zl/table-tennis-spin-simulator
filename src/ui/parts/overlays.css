@@ -1,0 +1,105 @@
+/* Overlays: shot banner, welcome gate, help screen. Tokens and primitives from theme.css only. */
+.sl-overlays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sl-overlays [hidden] { display: none; }
+
+/* Shot banner: top-centre between the wordmark and the top row, never takes the mouse */
+.sl-ov-banner {
+  position: absolute;
+  top: calc(var(--g4) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(520px, calc(100vw - 2 * 340px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--g1);
+  text-align: center;
+  pointer-events: none;
+  color: var(--paper);
+}
+
+/* Full-screen solid layers */
+.sl-ov-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: var(--ink);
+  color: var(--paper);
+  pointer-events: auto;
+  overflow: auto;
+}
+
+/* Welcome gate */
+.sl-ov-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sl-ov-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--g4);
+  text-align: center;
+  padding: var(--g4);
+}
+.sl-ov-gate .btn { margin-top: var(--g4); min-height: 48px; padding: 0 var(--g4); }
+
+/* Help screen */
+.sl-ov-help {
+  display: flex;
+  flex-direction: column;
+  padding: var(--g5);
+  gap: var(--g5);
+}
+.sl-ov-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g5);
+  max-width: 1200px;
+  width: 100%;
+  margin: auto auto 0;
+}
+.sl-ov-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g4);
+  min-width: 0;
+}
+.sl-ov-keys {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g2);
+}
+.sl-ov-key {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  align-items: baseline;
+}
+.sl-ov-reads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g4);
+}
+.sl-ov-read {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g1);
+  max-width: 440px;
+}
+.sl-ov-foot {
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto auto;
+}
+
+/* `.sl-root button { font: inherit; color: inherit }` outranks `.btn` / `.btn-accent`; restore them */
+.sl-overlays .btn { font-size: var(--t-s); font-weight: 700; }
+.sl-overlays .btn .key { font-weight: 400; }
+.sl-overlays .btn-accent { color: var(--ink); }
+.sl-overlays .btn-accent:hover { color: var(--ink); }

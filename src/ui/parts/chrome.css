@@ -1,0 +1,92 @@
+/* Chrome: wordmark, top row, menu sheet, toast. Tokens from theme.css only. */
+.sl-chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sl-chrome [hidden] { display: none; }
+
+.sl-chrome-mark {
+  position: absolute;
+  top: calc(var(--g4) + 8px);
+  left: var(--g4);
+  line-height: 1;
+  color: var(--paper);
+}
+
+.sl-chrome-nav {
+  position: absolute;
+  top: var(--g4);
+  right: var(--g4);
+  display: flex;
+  align-items: center;
+  gap: var(--g4);
+}
+.sl-chrome-setwrap { position: relative; }
+.sl-chrome .btn { font-weight: 700; }
+
+.sl-chrome-status {
+  display: flex;
+  gap: var(--g3);
+  pointer-events: none;
+}
+
+.sl-chrome-sheet {
+  position: absolute;
+  top: calc(100% + var(--g2));
+  right: 0;
+  width: 340px;
+  padding: var(--g4);
+  border-radius: var(--r-m);
+  display: flex;
+  flex-direction: column;
+  gap: var(--g4);
+}
+.sl-chrome-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g2);
+}
+.sl-chrome-field .opt { flex-wrap: wrap; }
+
+.sl-chrome-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g1);
+}
+.sl-chrome-row {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--g3);
+  border-radius: var(--r-s);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--t-s);
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.sl-chrome-row:hover { background: var(--stone); color: var(--ink); }
+.sl-chrome-row:hover .sl-chrome-state { color: var(--ink); }
+.sl-chrome-row:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.sl-chrome-state { font-weight: 700; }
+.sl-chrome-acts { display: flex; gap: var(--g1); }
+.sl-chrome-sheet .btn { background: var(--ink); }
+.sl-chrome-sheet .btn:hover { background: var(--stone); color: var(--ink); }
+
+.sl-chrome-toast {
+  position: absolute;
+  /* bottom-centre, just above the action slot (Hit / Next ball), where the eye already is */
+  bottom: 176px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--g2) var(--g3);
+  border-radius: var(--r-s);
+  background: var(--paper);
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}

@@ -1,5 +1,5 @@
 /**
- * Rally engine — pure TypeScript (no three.js, no DOM) so it runs headless in tests.
+ * Rally engine: pure TypeScript (no three.js, no DOM) so it runs headless in tests.
  *
  * Timeline of one ball (t = seconds relative to the opponent's contact / launch):
  *   start(plan)          -> phase 'windup', t = -swing.leadTime ('windup' event on next update)
@@ -94,8 +94,8 @@ export function paddleCovers(control: PaddleControl, ballPos: Vec3): boolean {
 const PROVISIONAL_HEADLINE: Record<RallyResult['outcome'], string> = {
   in: 'In! Good return',
   net: 'Into the net',
-  long: 'Long — past the end line',
-  wide: 'Wide — off the side',
+  long: 'Long: past the end line',
+  wide: 'Wide: off the side',
   'own-side': 'Hit your own side',
   short: "Didn't reach the net",
   miss: 'Missed the ball',

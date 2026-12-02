@@ -1,6 +1,6 @@
 <img src="public/icon.svg" width="64" height="64" alt="">
 
-# Spin Lab — table tennis spin trainer
+# Spin Lab: table tennis spin trainer
 
 A browser trainer for **reading spin** and **learning receive angles**. An opponent strikes
 the ball; you watch their swing and the ball's spin (arrows, rotation ring and "wind"
@@ -60,9 +60,9 @@ Desktop browser with WebGL required.
 
 Aim is measured from the table, not the room: 0° always points the face (and the swing) from
 wherever you take the ball at the middle of the opponent's half, the way a player squares up.
-The rest — the ball's own sideways travel and its sidespin — is what you have to read.
+The rest, the ball's own sideways travel and its sidespin, is what you have to read.
 
-The settings panel (⚙) also has assist level, speed, camera, auto-next, the ideal-return ghost,
+The menu (Menu, top right) also has assist level, speed, camera, auto-next, the ideal-return ghost,
 the spin cam, sound and a stats reset. Turning off *Auto-position paddle* gives manual
 positioning: the mouse moves the paddle and W/S/A/D/wheel set the angle.
 
@@ -83,3 +83,12 @@ Everything you see comes from one deterministic simulation (1 ms fixed steps):
   spin after flight and the bounce, which is usually less than what left the opponent's bat.
 
 Coordinates and sign conventions are documented at the top of `src/physics/constants.ts`.
+
+## Design
+
+Apple-style system type (SF Pro on Mac and iPhone, the platform sans elsewhere; no font files
+ship) in Regular and Bold, sentence case, four type sizes, two colours (ink and lime) and
+three shades, no borders, no rounded pills and no UI animation. Each screen shows only what
+the moment needs: presets sit in one dropdown, shot shaping and full coaching open on demand.
+The opponent is a floating forearm and paddle in a plain dark void. The rules are in
+[DESIGN.md](DESIGN.md); the tokens live in `src/theme.ts` and `src/ui/theme.css`.

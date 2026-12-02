@@ -7,6 +7,7 @@
 import { AIR_DENSITY, BALL_AREA, BALL_MASS, BALL_RADIUS, LIFT_MAX, LIFT_SLOPE } from '../../physics/constants';
 import { spinComponents } from '../../physics/spin';
 import type { Vec3 } from '../../physics/vec';
+import { css } from '../../theme';
 
 export interface QuatLike {
   x: number;
@@ -99,39 +100,45 @@ export function liftAccel(w: Vec3, v: Vec3): number {
   return (0.5 * AIR_DENSITY * BALL_AREA * cl * speed * speed) / BALL_MASS;
 }
 
-// ───────────────────────────── Colour legend
+// ───────────────────────────── Spin palette
 
 /**
- * Colour legend for every spin visual (wind streaks, axis arrow, ring, trail).
- * Side-spin colours are named by the way the ball curves AS SEEN BY THE PLAYER
- * (world +x = the player's right), whichever way the ball travels.
+ * Spin visuals use the two-colour palette only, so spin TYPE is no longer told apart by hue.
+ * It is encoded by shape and direction instead:
+ *  - the lime rotation ring + arrowheads turn around the TRUE spin axis (lime rod), the
+ *    arrowheads pointing the way the ball's surface moves (right-hand rule);
+ *  - the paper curve arrow points where the Magnus force bends the ball;
+ *  - the ink marking on the paper ball sweeps with the true rotation.
+ * Every spin category therefore maps to lime; 'none' is stone, the curve arrow is paper.
+ * Category names (sideRight / sideLeft) are still defined by the way the ball curves AS SEEN
+ * BY THE PLAYER (world +x = the player's right), see classifySpin().
  */
 export const SPIN_COLORS = {
-  topspin: '#ff3b30',
-  backspin: '#2f8bff',
+  topspin: css('lime'),
+  backspin: css('lime'),
   /** sidespin that curves the ball toward the player's RIGHT (+x) */
-  sideRight: '#2fd66b',
+  sideRight: css('lime'),
   /** sidespin that curves the ball toward the player's LEFT (-x) */
-  sideLeft: '#b35cff',
+  sideLeft: css('lime'),
   /** corkscrew / gyro spin (axis along the flight) */
-  corkscrew: '#ff9f1c',
+  corkscrew: css('lime'),
   /** no / negligible spin */
-  none: '#e8edf2',
-  /** Magnus force (lift) arrow */
-  magnus: '#fff35c',
+  none: css('stone'),
+  /** Magnus force (curve) arrow */
+  magnus: css('paper'),
 } as const;
 
 export type SpinColorKey = keyof typeof SPIN_COLORS;
 
-/** Ready-made legend rows for the UI. */
+/** Legend rows (kept for API compatibility; the visuals no longer need a colour legend). */
 export const SPIN_COLOR_LEGEND: ReadonlyArray<{ key: SpinColorKey; color: string; label: string }> = [
   { key: 'topspin', color: SPIN_COLORS.topspin, label: 'Topspin' },
   { key: 'backspin', color: SPIN_COLORS.backspin, label: 'Backspin' },
-  { key: 'sideRight', color: SPIN_COLORS.sideRight, label: 'Sidespin – curves to your right' },
-  { key: 'sideLeft', color: SPIN_COLORS.sideLeft, label: 'Sidespin – curves to your left' },
-  { key: 'corkscrew', color: SPIN_COLORS.corkscrew, label: 'Corkscrew (axis along flight)' },
+  { key: 'sideRight', color: SPIN_COLORS.sideRight, label: 'Sidespin: curves to your right' },
+  { key: 'sideLeft', color: SPIN_COLORS.sideLeft, label: 'Sidespin: curves to your left' },
+  { key: 'corkscrew', color: SPIN_COLORS.corkscrew, label: 'Corkscrew: axis along flight' },
   { key: 'none', color: SPIN_COLORS.none, label: 'No spin' },
-  { key: 'magnus', color: SPIN_COLORS.magnus, label: 'Magnus force (curve direction)' },
+  { key: 'magnus', color: SPIN_COLORS.magnus, label: 'Curve direction' },
 ];
 
 export interface RGB {
